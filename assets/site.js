@@ -181,7 +181,7 @@
   });
 
   /* ---------- Live opening status (salon time, Bahrain) ---------- */
-  var OPEN = 10, CLOSE = 20, CLOSED_DAY = 1; /* Tuesday to Sunday, 10 AM to 8 PM. Monday closed. */
+  var OPEN = 10, CLOSE = 21, CLOSED_DAY = -1; /* Open daily 10 AM to 9 PM; Tuesday 10 AM to 8 PM (see closeFor). */
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   function salonNow() {
     try {
@@ -192,8 +192,8 @@
   }
   function hour(h) { return (h % 12 || 12) + (h < 12 ? " AM" : " PM"); }
   function updateStatus() {
-    var n = salonNow(), t = n.h + n.m / 60, openToday = n.day !== CLOSED_DAY, isOpen = openToday && t >= OPEN && t < CLOSE, html;
-    if (isOpen) html = "<b>Open now</b> · until " + hour(CLOSE);
+    var n = salonNow(), t = n.h + n.m / 60, openToday = n.day !== CLOSED_DAY, close = n.day === 2 ? 20 : CLOSE, isOpen = openToday && t >= OPEN && t < close, html;
+    if (isOpen) html = "<b>Open now</b> · until " + hour(close);
     else if (openToday && t < OPEN) html = "<b>Closed now</b> · opens today at " + hour(OPEN);
     else {
       var next = (n.day + 1) % 7, tomorrow = true;

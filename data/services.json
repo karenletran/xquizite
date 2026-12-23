@@ -1,6 +1,6 @@
 {
  "_about": "XQUIZITE Master Service List (the salon's own Google Sheet), public menu columns only. Written by build_from_canon.py; the daily check compares the website and Fresha with it.",
- "fingerprint": "94131fbb8f47a0ec",
+ "fingerprint": "238210b50908f7de",
  "website_skip": [
   "H03"
  ],
@@ -75,7 +75,7 @@
    "status": "Active",
    "category": "Facial Treatments",
    "en": "Vitamin Infusion Treatment (Hylauron)",
-   "ar": "علاج تغذية الفيتامينات",
+   "ar": "علاج التغذية بالفيتامينات",
    "option": "",
    "ptype": "Fixed",
    "price": 15.0,
@@ -1357,7 +1357,7 @@
    "ar": "بولي جل",
    "option": "",
    "ptype": "Fixed",
-   "price": 18.0,
+   "price": 20.0,
    "on_menu": "Yes",
    "fid": "26218117",
    "options": []

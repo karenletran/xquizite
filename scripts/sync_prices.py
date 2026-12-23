@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""Fresha -> website price sync for xquizitesalon.com.
+"""Daily menu check for xquizitesalon.com.
 
-Reads the public XQUIZITE page on Fresha (the structured service list Fresha
-publishes for Google), compares every price with the price list in index.html
-(each row carries its Fresha service ID in data-fid), and updates the numbers.
+The master is the salon's own Master Service List (a Google Sheet in the salon Drive). Its public menu
+columns are copied into data/services.json by the rebuild step on the Mac (build_from_canon.py).
+This check compares two things with that master, every morning:
 
-Safety rules (nothing on the site changes when any of these trigger):
-  * fewer than MIN_SERVICES services read from Fresha  -> stop
-  * any price of 0 or below                              -> stop
-  * more than MAX_CHANGES prices changing at once         -> stop
-It never adds or removes services by itself: new, removed or unclear items are
-reported for a person to handle. Promotion prices (Fresha shows a low and a high
-price) never replace the usual price.
+  1. The website: every price row carries the salon's service code (data-sid). Wrong price, a code
+     that is not in the master, or a client-menu service missing from the website -> needs a person.
+  2. Fresha: its public page (Fresha only publishes about 64 of the services there) is read and
+     every service it does show is compared with the master price. A different price means someone
+     changed Fresha directly: fix Fresha, or change the master sheet first and rebuild.
+     Services Fresha leaves off its public page are NOT reported (that is Fresha's limit, not a gap).
 
-Writes a Markdown report and prints `status=<ok|changes|attention|stop>` and
-`changes=<n>` lines for the GitHub workflow.
+It never changes the website: prices change only through the master sheet and the rebuild step.
+Writes a Markdown report and prints `status=<ok|attention|stop>` for the GitHub workflow.
 Only the Python standard library is used.
 """
 import argparse
@@ -27,15 +26,15 @@ import urllib.request
 
 FRESHA_URL = ("https://www.fresha.com/a/"
               "xquizite-salon-juffair-manama-shop-no-109-building-140-road-41-block-340-wh69oztf")
-MIN_SERVICES = 55
-MAX_CHANGES = 10
-ROW_RE = re.compile(
-    r'(<li data-fid="(\d+)"><span class="n">([^<]+)</span><span class="p">(<i>[^<]*</i>)?)([^<]+)(</span>)')
+MIN_SERVICES = 40  # fewer than this read from Fresha: its page probably changed, skip the Fresha part
+ROW_RE = re.compile(r'<li data-sid="([A-Z]\d{2}(?:-\d)?)"[^>]*><span class="n">([^<]+)</span>'
+                    r'<span class="p">(<i>[^<]*</i>)?([^<]+)</span>')
+TAG_RE = re.compile(r'<!--\$([A-Z]\d{2}(?:-\d)?)-->([^<]*?)<!--/\$-->')
 
 
 def fetch(url):
     req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (compatible; XQUIZITE-website-price-sync/1.0; +https://xquizitesalon.com)",
+        "User-Agent": "Mozilla/5.0 (compatible; XQUIZITE-website-menu-check/2.0; +https://xquizitesalon.com)",
         "Accept-Language": "en"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read().decode("utf-8", "replace")
@@ -65,125 +64,134 @@ def read_fresha(page):
 
 def num(x):
     try:
-        return None if x is None else float(x)
+        return None if x is None else float(str(x).replace(",", ""))
     except (TypeError, ValueError):
         return None
 
 
 def fmt(x):
-    return str(int(x)) if float(x).is_integer() else ("%.3f" % x).rstrip("0").rstrip(".")
+    return str(int(x)) if float(x).is_integer() else ("%.3f" % float(x)).rstrip("0").rstrip(".")
+
+
+def same(a, b):
+    return a is not None and b is not None and abs(a - b) < 1e-9
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--html", default="index.html")
+    ap.add_argument("--master", default="data/services.json")
     ap.add_argument("--report", default="sync-report.md")
     ap.add_argument("--fresha-file", help="read a saved Fresha page instead of downloading (testing)")
-    ap.add_argument("--dry-run", action="store_true", help="report only, never write index.html")
+    ap.add_argument("--dry-run", action="store_true", help="kept for old commands; the check never writes")
     a = ap.parse_args()
 
-    notes, attention, changes = [], [], []
+    attention, notes = [], []
     status = "ok"
     try:
-        page = open(a.fresha_file, encoding="utf-8").read() if a.fresha_file else fetch(FRESHA_URL)
-        offers = read_fresha(page)
-    except Exception as e:  # network or format problem
-        offers, status = {}, "stop"
-        notes.append(f"Could not read the Fresha page: {e}")
-
-    # Test hook (manual runs only): TEST_OVERRIDE="26218100:4" pretends Fresha shows that price.
-    for item in filter(None, os.environ.get("TEST_OVERRIDE", "").replace(" ", "").split(",")):
-        fid, _, val = item.partition(":")
-        if fid in offers:
-            offers[fid].update(price=val, low=None, high=None)
-            notes.append(f"TEST MODE: pretending Fresha shows {offers[fid]['name']} at BHD {val}.")
+        master = json.load(open(a.master, encoding="utf-8"))
+        by = {s["sid"]: s for s in master["services"]}
+    except Exception as e:
+        by, status = {}, "stop"
+        notes.append(f"Could not read the master list {a.master}: {e}. Run the rebuild step on the Mac.")
 
     site = open(a.html, encoding="utf-8").read()
     rows = ROW_RE.findall(site)
+    tags = TAG_RE.findall(site)
 
-    if status != "stop" and len(offers) < MIN_SERVICES:
-        status = "stop"
-        notes.append(f"Only {len(offers)} services were read from Fresha (expected at least {MIN_SERVICES}). "
-                     "Fresha may have changed its page. Nothing was changed.")
-
-    new_site = site
-    if status != "stop":
+    if by:
+        # 1. Website against the master
         on_site = set()
-        for full_prefix, fid, name, prefix, price_txt, close in rows:
-            on_site.add(fid)
-            o = offers.get(fid)
-            if not o:
-                attention.append(f"**{name}** is on the website but no longer on Fresha (archived or hidden online). "
-                                 "Remove it from the website or put it back on Fresha.")
+        for sid, name, prefix, price_txt in rows:
+            on_site.add(sid)
+            s = by.get(sid)
+            if not s or s["status"] != "Active":
+                attention.append(f"Website lists **{name}** ({sid}), which is not an active service in the "
+                                 "master sheet. Remove it from the website or set it back to Active in the sheet.")
                 continue
-            current = num(price_txt)
-            p, lo, hi = num(o["price"]), num(o["low"]), num(o["high"])
-            is_from = bool(prefix) and "from" in prefix
-            if p is not None:
-                target = p
-                if is_from:
-                    attention.append(f"**{name}**: Fresha now has one fixed price (BHD {fmt(p)}) but the website says "
-                                     "'from'. Check the wording.")
-            elif lo is not None and hi is not None:
-                if is_from:
-                    attention.append(f"**{name}**: Fresha shows BHD {fmt(lo)} to {fmt(hi)} (a promotion or price range). "
-                                     "Not changed automatically. Check it.")
-                    continue
-                target = hi  # promotion running: keep the usual price
-                notes.append(f"{name}: a promotion is running on Fresha (BHD {fmt(lo)} online). "
-                             f"The website keeps the usual BHD {fmt(hi)}.")
-            elif lo is not None:
-                target = lo
-                if not is_from:
-                    attention.append(f"**{name}**: Fresha now prices this 'from' BHD {fmt(lo)} (by length or option). "
-                                     "Check the website wording.")
-            else:
-                attention.append(f"**{name}**: Fresha shows no price. Not changed.")
+            if not same(num(price_txt), num(s["price"])):
+                attention.append(f"Website shows **{name}** at BHD {price_txt.strip()}; the master sheet says "
+                                 f"BHD {fmt(s['price'])}. Run the rebuild step.")
+            if s["ptype"] == "From" and not (prefix and "from" in prefix):
+                attention.append(f"**{name}**: the master sheet says 'from BHD {fmt(s['price'])}' but the website "
+                                 "shows a fixed price.")
+        for sid, val in tags:
+            s = by.get(sid)
+            if not s:
+                attention.append(f"A sentence on the website uses code {sid}, which is not in the master sheet.")
+            elif not same(num(val), num(s["price"])):
+                attention.append(f"A sentence on the website says BHD {val} for **{s['en']}** ({sid}); the master "
+                                 f"sheet says BHD {fmt(s['price'])}. Run the rebuild step.")
+        skip = set(master.get("website_skip", []))
+        for sid, s in by.items():
+            if "-" in sid or s["status"] != "Active" or s["on_menu"] != "Yes" or sid in skip:
                 continue
-            if target <= 0:
-                status = "stop"
-                notes.append(f"{name} shows BHD {fmt(target)} on Fresha. Prices of 0 are never published. Nothing was changed.")
-                break
-            if current is None or abs(current - target) > 1e-9:
-                changes.append((fid, name, price_txt, fmt(target)))
+            if sid not in on_site:
+                attention.append(f"**{s['en']}** ({sid}, BHD {fmt(s['price'])}) is on the master sheet's client "
+                                 "menu but not on the website yet. Add it to the right section.")
+
+        # 2. Fresha's public page against the master
+        try:
+            page = open(a.fresha_file, encoding="utf-8").read() if a.fresha_file else fetch(FRESHA_URL)
+            offers = read_fresha(page)
+        except Exception as e:
+            offers = {}
+            notes.append(f"Could not read Fresha's public page today ({e}). Only the website was checked.")
+        for item in filter(None, os.environ.get("TEST_OVERRIDE", "").replace(" ", "").split(",")):
+            fid, _, val = item.partition(":")  # test hook: pretend Fresha shows this price
+            if fid in offers:
+                offers[fid].update(price=val, low=None, high=None)
+                notes.append(f"TEST MODE: pretending Fresha shows {offers[fid]['name']} at BHD {val}.")
+        if offers and len(offers) < MIN_SERVICES:
+            notes.append(f"Only {len(offers)} services were read from Fresha (usually about 64). Fresha may have "
+                         "changed its page, so the Fresha part was skipped today.")
+            offers = {}
+        by_fid = {}
+        for s in by.values():
+            if s.get("fid") and "-" not in s["sid"]:
+                by_fid[s["fid"]] = s
         for fid, o in offers.items():
-            if fid not in on_site:
-                attention.append(f"**{o['name']}** is new on Fresha and not on the website yet. Add it to the right section.")
+            s = by_fid.get(fid)
+            if not s:
+                attention.append(f"Fresha shows **{o['name']}** (Fresha number {fid}), which is not in the master "
+                                 "sheet. Add it to the sheet first, or archive it on Fresha.")
+                continue
+            p, lo, hi = num(o["price"]), num(o["low"]), num(o["high"])
+            want = num(s["price"])
+            if p is not None:
+                got, label = p, f"BHD {fmt(p)}"
+            elif lo is not None and hi is not None and (not s.get("options") or same(hi, want)):
+                got, label = hi, f"BHD {fmt(hi)}"
+                notes.append(f"{s['en']}: Fresha shows an online offer (BHD {fmt(lo)} instead of {fmt(hi)}). "
+                             "The usual price is compared.")
+            elif lo is not None:
+                got, label = lo, f"from BHD {fmt(lo)}"
+            else:
+                attention.append(f"Fresha shows no price for **{o['name']}**.")
+                continue
+            if not same(got, want):
+                attention.append(f"Fresha shows **{s['en']}** ({s['sid']}) at {label}; the master sheet says "
+                                 f"BHD {fmt(want)}. Someone changed one of them: make them the same "
+                                 "(the sheet first, then Fresha).")
+        if offers:
+            hidden = len([1 for f in by_fid if f not in offers and by_fid[f]["on_menu"] == "Yes"])
+            notes.append(f"Fresha's public page showed {len(offers)} services; {hidden} other client services "
+                         "are bookable on Fresha but not on that page (Fresha's limit, not a problem).")
 
-    if status != "stop" and len(changes) > MAX_CHANGES:
-        status = "stop"
-        notes.append(f"{len(changes)} prices changed at once (limit {MAX_CHANGES}). This looks unusual, so nothing was "
-                     "changed automatically. Check Fresha, then ask for a manual update.")
-
-    if status != "stop" and changes:
-        def repl(m):
-            for fid, _, _, new in changes:
-                if m.group(2) == fid:
-                    return m.group(1) + new + m.group(6)
-            return m.group(0)
-        new_site = ROW_RE.sub(repl, site)
-        if not a.dry_run:
-            open(a.html, "w", encoding="utf-8").write(new_site)
-        status = "changes"
-    elif status != "stop" and attention:
+    if status != "stop" and attention:
         status = "attention"
-
-    lines = ["# Fresha → website price check", ""]
-    lines.append(f"Fresha services read: **{len(offers)}** · website price rows: **{len(rows)}**")
-    lines.append("")
-    if changes:
-        lines += ["## Price changes to approve", "", "| Service | Website now | Fresha | ", "|---|---|---|"]
-        lines += [f"| {n} | BHD {old} | **BHD {new}** |" for _, n, old, new in changes]
-        lines.append("")
+    lines = ["# Daily menu check: website and Fresha against the master sheet", "",
+             f"Master sheet services: **{len([s for s in by if '-' not in s])}** · website price rows: "
+             f"**{len(rows)}** · website sentences with prices: **{len(tags)}**", ""]
     if attention:
         lines += ["## Needs a person", ""] + [f"- {x}" for x in attention] + [""]
     if notes:
         lines += ["## Notes", ""] + [f"- {x}" for x in notes] + [""]
     if status == "ok":
-        lines.append("Everything matches. Nothing to do.")
+        lines.append("Everything matches the master sheet. Nothing to do.")
     open(a.report, "w", encoding="utf-8").write("\n".join(lines) + "\n")
     print(f"status={status}")
-    print(f"changes={len(changes)}")
+    print("changes=0")
     return 0
 
 

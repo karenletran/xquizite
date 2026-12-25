@@ -1,6 +1,6 @@
 {
  "_about": "XQUIZITE Master Service List (the salon's own Google Sheet), public menu columns only. Written by build_from_canon.py; the daily check compares the website and Fresha with it.",
- "fingerprint": "238210b50908f7de",
+ "fingerprint": "91956f02dedbf1d0",
  "website_skip": [
   "H03"
  ],
@@ -957,6 +957,76 @@
    "price": 65.0,
    "on_menu": "Yes",
    "fid": "",
+   "options": []
+  },
+  {
+   "sid": "H20",
+   "status": "Active",
+   "category": "Hair Services",
+   "en": "Toner",
+   "ar": "تونر الشعر",
+   "option": "",
+   "ptype": "From",
+   "price": 20.0,
+   "on_menu": "Yes",
+   "fid": "26832164",
+   "options": [
+    "H20-1",
+    "H20-2",
+    "H20-3",
+    "H20-4"
+   ]
+  },
+  {
+   "sid": "H20-1",
+   "status": "Active",
+   "category": "Hair Services",
+   "en": "Toner",
+   "ar": "تونر الشعر",
+   "option": "Short hair (above shoulders)",
+   "ptype": "Fixed",
+   "price": 20.0,
+   "on_menu": "Yes",
+   "fid": "26832164",
+   "options": []
+  },
+  {
+   "sid": "H20-2",
+   "status": "Active",
+   "category": "Hair Services",
+   "en": "Toner",
+   "ar": "تونر الشعر",
+   "option": "Medium hair (shoulder to bra strap)",
+   "ptype": "Fixed",
+   "price": 25.0,
+   "on_menu": "Yes",
+   "fid": "26832164",
+   "options": []
+  },
+  {
+   "sid": "H20-3",
+   "status": "Active",
+   "category": "Hair Services",
+   "en": "Toner",
+   "ar": "تونر الشعر",
+   "option": "Long hair (to mid-back)",
+   "ptype": "Fixed",
+   "price": 30.0,
+   "on_menu": "Yes",
+   "fid": "26832164",
+   "options": []
+  },
+  {
+   "sid": "H20-4",
+   "status": "Active",
+   "category": "Hair Services",
+   "en": "Toner",
+   "ar": "تونر الشعر",
+   "option": "Extra long hair (below mid-back)",
+   "ptype": "Fixed",
+   "price": 35.0,
+   "on_menu": "Yes",
+   "fid": "26832164",
    "options": []
   },
   {

@@ -1,6 +1,6 @@
 {
  "_about": "XQUIZITE Master Service List (the salon's own Google Sheet), public menu columns only. Written by build_from_canon.py; the daily check compares the website and Fresha with it.",
- "fingerprint": "91956f02dedbf1d0",
+ "fingerprint": "57f3ed98d7d6ac83",
  "website_skip": [
   "H03"
  ],
@@ -1332,7 +1332,7 @@
    "sid": "N12",
    "status": "Active",
    "category": "Nail Services",
-   "en": "Polish Application",
+   "en": "Polish Only",
    "ar": "طلاء أظافر فقط",
    "option": "",
    "ptype": "Fixed",
@@ -1345,11 +1345,11 @@
    "sid": "N13",
    "status": "Active",
    "category": "Nail Services",
-   "en": "Manicure with Spa",
-   "ar": "مانيكير مع سبا",
+   "en": "Classic Manicure (without polish)",
+   "ar": "مانيكير كلاسيكي (بدون طلاء)",
    "option": "",
    "ptype": "Fixed",
-   "price": 5.5,
+   "price": 5.0,
    "on_menu": "Yes",
    "fid": "26218103",
    "options": []
@@ -1384,8 +1384,8 @@
    "sid": "N16",
    "status": "Active",
    "category": "Nail Services",
-   "en": "Pedicure",
-   "ar": "باديكير",
+   "en": "Classic Pedicure (without polish)",
+   "ar": "باديكير كلاسيكي (بدون طلاء)",
    "option": "",
    "ptype": "Fixed",
    "price": 6.5,
@@ -1482,6 +1482,19 @@
    "price": 12.0,
    "on_menu": "Yes",
    "fid": "26218101",
+   "options": []
+  },
+  {
+   "sid": "N24",
+   "status": "Active",
+   "category": "Nail Services",
+   "en": "Nail Cut and Shaping",
+   "ar": "قص وتشكيل الأظافر",
+   "option": "",
+   "ptype": "Fixed",
+   "price": 2.0,
+   "on_menu": "Yes",
+   "fid": "26866806",
    "options": []
   },
   {
